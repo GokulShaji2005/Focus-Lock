@@ -3,24 +3,78 @@ package com.example.focuslock2o.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.focuslock2o.data.model.AppInfo
+import com.example.focuslock2o.data.preferences.PreferenceManager
 import com.example.focuslock2o.data.repository.AppRepository
+import com.example.focuslock2o.data.usage.UsageRepository
+import com.example.focuslock2o.data.usage.UsageSnapshot
+import com.example.focuslock2o.domain.LimitPolicy
+import com.example.focuslock2o.domain.LimitRule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-class HomeViewModel(private val repository: AppRepository) : ViewModel() {
+data class AppRow(
+    val app: AppInfo,
+    /** The limit in force today, or null if there is none. */
+    val rule: LimitRule?,
+    val usedMillis: Long,
+    val locked: Boolean,
+    val blocked: Boolean
+)
 
-    val apps: StateFlow<List<AppInfo>> = repository.getAppsWithLockStatus()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+class HomeViewModel(
+    private val appRepository: AppRepository,
+    private val usageRepository: UsageRepository,
+    private val preferenceManager: PreferenceManager
+) : ViewModel() {
 
-    fun toggleAppLock(app: AppInfo) {
+    private val apps = MutableStateFlow<List<AppInfo>?>(null)
+    private val usage = MutableStateFlow<UsageSnapshot?>(null)
+
+    /** Null while loading. */
+    val rows: StateFlow<List<AppRow>?> =
+        combine(apps, usage, preferenceManager.state) { apps, usage, limits ->
+            if (apps == null || usage == null) return@combine null
+            apps.map { app ->
+                val name = app.packageName
+                val rule = LimitPolicy.effective(limits.rules[name], usage.day)
+                val used = usage.usedMillis[name] ?: 0
+                AppRow(
+                    app = app,
+                    rule = rule,
+                    usedMillis = used,
+                    locked = LimitPolicy.isLocked(rule, used, usage.day),
+                    blocked = LimitPolicy.isBlocked(name, rule, used, limits.bonus, usage.day)
+                )
+            }.sortedBy { it.rule == null }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    init {
+        viewModelScope.launch { apps.value = appRepository.installedApps() }
+    }
+
+    suspend fun refreshUsage() {
+        usage.value = readUsage()
+    }
+
+    suspend fun hasLimits(): Boolean = preferenceManager.state.first().rules.isNotEmpty()
+
+    fun setLimit(packageName: String, minutes: Int, onSaved: () -> Unit) {
         viewModelScope.launch {
-            repository.toggleAppLock(app.packageName)
+            val snapshot = readUsage()
+            preferenceManager.updateRule(packageName) { rule ->
+                LimitPolicy.change(rule, minutes, snapshot.usedMillis[packageName] ?: 0, snapshot.day)
+            }
+            usage.value = snapshot
+            onSaved()
         }
     }
+
+    private suspend fun readUsage() = withContext(Dispatchers.IO) { usageRepository.snapshot() }
 }

@@ -1,79 +1,95 @@
 package com.example.focuslock2o
 
-import android.content.Context
-import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.text.TextUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.focuslock2o.data.preferences.PreferenceManager
 import com.example.focuslock2o.data.repository.AppRepository
-import com.example.focuslock2o.service.AppLockService
+import com.example.focuslock2o.data.usage.UsageRepository
+import com.example.focuslock2o.permissions.Permissions
+import com.example.focuslock2o.service.MonitorService
 import com.example.focuslock2o.ui.screens.HomeScreen
 import com.example.focuslock2o.ui.theme.FocusLock2OTheme
 import com.example.focuslock2o.ui.viewmodel.HomeViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: HomeViewModel by viewModels {
         object : ViewModelProvider.Factory {
-            override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                val preferenceManager = PreferenceManager(applicationContext)
-                val repository = AppRepository(applicationContext, preferenceManager)
-                return HomeViewModel(repository) as T
-            }
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = HomeViewModel(
+                AppRepository(applicationContext),
+                UsageRepository(applicationContext),
+                PreferenceManager(applicationContext)
+            ) as T
         }
     }
 
-    private var isAccessibilityEnabled by mutableStateOf(false)
+    private var hasUsageAccess by mutableStateOf(false)
+    private var canDrawOverlays by mutableStateOf(false)
+    private var hasNotifications by mutableStateOf(true)
+
+    private val notificationRequest =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            hasNotifications = granted
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             FocusLock2OTheme {
-                val apps by viewModel.apps.collectAsState()
+                val rows by viewModel.rows.collectAsState()
                 HomeScreen(
-                    apps = apps,
-                    isAccessibilityEnabled = isAccessibilityEnabled,
-                    onToggleLock = { selectedApp ->
-                        viewModel.toggleAppLock(selectedApp)
+                    rows = rows,
+                    hasUsageAccess = hasUsageAccess,
+                    canDrawOverlays = canDrawOverlays,
+                    hasNotifications = hasNotifications,
+                    onGrantUsageAccess = { startActivity(Permissions.usageAccessSettings()) },
+                    onGrantOverlay = { startActivity(Permissions.overlaySettings(this)) },
+                    onAllowNotifications = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
                     },
-                    onEnableAccessibility = {
-                        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                        startActivity(intent)
+                    onSetLimit = { packageName, minutes ->
+                        viewModel.setLimit(packageName, minutes) { MonitorService.start(this) }
                     }
                 )
+            }
+        }
+
+        // Keep the "used today" figures current while the screen is visible.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (viewModel.hasLimits()) MonitorService.start(this@MainActivity)
+                while (true) {
+                    viewModel.refreshUsage()
+                    delay(5000)
+                }
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        isAccessibilityEnabled = isAccessibilityServiceEnabled(this, AppLockService::class.java)
-    }
-
-    private fun isAccessibilityServiceEnabled(context: Context, service: Class<*>): Boolean {
-        val expectedComponentName = "${context.packageName}/${service.name}"
-        val enabledServices = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        )
-        if (enabledServices == null) return false
-        val colonSplitter = TextUtils.SimpleStringSplitter(':')
-        colonSplitter.setString(enabledServices)
-        while (colonSplitter.hasNext()) {
-            val componentName = colonSplitter.next()
-            if (componentName.equals(expectedComponentName, ignoreCase = true)) {
-                return true
-            }
-        }
-        return false
+        hasUsageAccess = Permissions.hasUsageAccess(this)
+        canDrawOverlays = Permissions.canDrawOverlays(this)
+        hasNotifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
 }

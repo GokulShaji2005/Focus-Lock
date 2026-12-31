@@ -1,4 +1,3 @@
 <resources>
     <string name="app_name">Focus Lock 2.O</string>
-    <string name="accessibility_description">This service monitors which apps are opened to help you stay focused by blocking distracting apps.</string>
 </resources>
