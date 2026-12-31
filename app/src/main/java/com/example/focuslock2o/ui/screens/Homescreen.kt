@@ -17,8 +17,10 @@ import com.example.focuslock2o.data.model.AppInfo
 fun HomeScreen(
     apps: List<AppInfo>,
     isAccessibilityEnabled: Boolean,
+    isBatteryOptimized: Boolean,
     onToggleLock: (AppInfo) -> Unit,
-    onEnableAccessibility: () -> Unit
+    onEnableAccessibility: () -> Unit,
+    onDisableBatteryOptimization: () -> Unit
 ) {
     Scaffold(
         topBar = {
@@ -29,33 +31,19 @@ fun HomeScreen(
     ) { paddingValues ->
         Column(modifier = Modifier.padding(paddingValues)) {
             if (!isAccessibilityEnabled) {
-                Card(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Accessibility Service Required",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Text(
-                            text = "To block apps, you must enable the Focus Lock accessibility service in your phone settings.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Button(
-                            onClick = onEnableAccessibility,
-                            modifier = Modifier.padding(top = 8.dp)
-                        ) {
-                            Text("Enable Now")
-                        }
-                    }
-                }
+                StatusCard(
+                    title = "Accessibility Service Required",
+                    description = "To block apps, you must enable the Focus Lock accessibility service in your phone settings.",
+                    buttonText = "Enable Now",
+                    onClick = onEnableAccessibility
+                )
+            } else if (isBatteryOptimized) {
+                StatusCard(
+                    title = "Battery Optimization Active",
+                    description = "Focus Lock may be killed in the background. Please disable battery optimization for better persistence.",
+                    buttonText = "Disable Now",
+                    onClick = onDisableBatteryOptimization
+                )
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -66,6 +54,42 @@ fun HomeScreen(
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun StatusCard(
+    title: String,
+    description: String,
+    buttonText: String,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .padding(16.dp)
+            .fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Button(
+                onClick = onClick,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Text(buttonText)
             }
         }
     }

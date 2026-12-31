@@ -18,6 +18,9 @@ class BlockedActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
+        // Remove entry animation
+        window.setWindowAnimations(0)
+
         // Prevent users from going back to the locked app
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -67,5 +70,13 @@ class BlockedActivity : ComponentActivity() {
         }
         startActivity(intent)
         finish()
+        // Remove exit animation
+        overridePendingTransition(0, 0)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Ensure no animations when brought to front
+        overridePendingTransition(0, 0)
     }
 }

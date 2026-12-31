@@ -1,9 +1,15 @@
 package com.example.focuslock2o.service
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.app.NotificationCompat
 import com.example.focuslock2o.data.preferences.PreferenceManager
 import com.example.focuslock2o.ui.activities.BlockedActivity
 import kotlinx.coroutines.CoroutineScope
@@ -20,9 +26,18 @@ class AppLockService : AccessibilityService() {
     private lateinit var preferenceManager: PreferenceManager
     private var lockedApps = setOf<String>()
 
+    companion object {
+        private const val CHANNEL_ID = "FocusLockChannel"
+        private const val NOTIFICATION_ID = 1
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         Log.d("AppLockService", "Service Connected")
+        
+        createNotificationChannel()
+        startForeground(NOTIFICATION_ID, createNotification())
+        
         preferenceManager = PreferenceManager(applicationContext)
         
         serviceScope.launch {
@@ -33,10 +48,34 @@ class AppLockService : AccessibilityService() {
         }
     }
 
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Focus Lock Service",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Running in the background to monitor app locks"
+            }
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun createNotification(): Notification {
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Focus Lock Active")
+            .setContentText("Monitoring locked apps to help you stay focused.")
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .build()
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val packageName = event.packageName?.toString() ?: return
         
-        // Skip if it's our own app or the BlockedActivity
+        // Skip if it's our own app
         if (packageName == applicationContext.packageName) return
 
         if (lockedApps.contains(packageName)) {

@@ -2,7 +2,9 @@ package com.example.focuslock2o
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
 import androidx.activity.ComponentActivity
@@ -32,6 +34,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var isAccessibilityEnabled by mutableStateOf(false)
+    private var isBatteryOptimized by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,11 +45,18 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     apps = apps,
                     isAccessibilityEnabled = isAccessibilityEnabled,
+                    isBatteryOptimized = isBatteryOptimized,
                     onToggleLock = { selectedApp ->
                         viewModel.toggleAppLock(selectedApp)
                     },
                     onEnableAccessibility = {
                         val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        startActivity(intent)
+                    },
+                    onDisableBatteryOptimization = {
+                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
                         startActivity(intent)
                     }
                 )
@@ -57,6 +67,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isAccessibilityEnabled = isAccessibilityServiceEnabled(this, AppLockService::class.java)
+        isBatteryOptimized = isBatteryOptimizationEnabled(this)
     }
 
     private fun isAccessibilityServiceEnabled(context: Context, service: Class<*>): Boolean {
@@ -75,5 +86,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         return false
+    }
+
+    private fun isBatteryOptimizationEnabled(context: Context): Boolean {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return !powerManager.isIgnoringBatteryOptimizations(context.packageName)
     }
 }

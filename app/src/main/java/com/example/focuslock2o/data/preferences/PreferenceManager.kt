@@ -30,4 +30,10 @@ class PreferenceManager(private val context: Context) {
             }
         }
     }
+
+    suspend fun clearAllLocks() {
+        context.dataStore.edit { preferences ->
+            preferences[lockedAppKey] = emptySet()
+        }
+    }
 }
