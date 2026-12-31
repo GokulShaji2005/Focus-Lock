@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.focuslock2o.data.preferences.PreferenceManager
+import com.example.focuslock2o.data.preferences.dueCooldowns
 import com.example.focuslock2o.data.usage.UsageRepository
 import com.example.focuslock2o.domain.LimitPolicy
 import kotlinx.coroutines.CoroutineScope
@@ -31,11 +32,24 @@ class BootReceiver : BroadcastReceiver() {
 
     private suspend fun giveBonus(context: Context) {
         val snapshot = UsageRepository(context).snapshot()
-        PreferenceManager(context).updateBonus { state ->
-            val locked = state.rules.filter { (name, rule) ->
-                LimitPolicy.isLocked(rule, snapshot.usedMillis[name] ?: 0, snapshot.day)
-            }.keys
-            LimitPolicy.bonusAfterReboot(state.bonus, locked, snapshot.day)
+        val preferences = PreferenceManager(context)
+        val now = System.currentTimeMillis()
+        val state = preferences.updateCooldowns { it.dueCooldowns(snapshot, now) }
+
+        fun used(name: String) = snapshot.usedMillis[name] ?: 0
+        val locked = state.rules.filter { (name, rule) ->
+            LimitPolicy.isLocked(rule, used(name), snapshot.day, state.cooldowns[name], now)
+        }.keys
+        val bonus = LimitPolicy.bonusAfterReboot(state.bonus, locked, snapshot.day)
+        if (bonus == state.bonus) return
+
+        preferences.updateBonus { bonus }
+        preferences.updateCooldowns { latest ->
+            latest.cooldowns.mapValues { (name, cooldown) ->
+                val running = name in locked &&
+                    LimitPolicy.isCoolingDown(latest.rules[name], cooldown, now, snapshot.day)
+                if (running) LimitPolicy.extend(cooldown, used(name), snapshot.day) else cooldown
+            }
         }
     }
 }

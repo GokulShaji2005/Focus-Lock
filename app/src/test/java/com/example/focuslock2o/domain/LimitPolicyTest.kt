@@ -75,4 +75,55 @@ class LimitPolicyTest {
     fun rebootWithNothingBlockedKeepsTheBonus() {
         assertEquals(Bonus(), LimitPolicy.bonusAfterReboot(Bonus(), emptySet(), today))
     }
+
+    private val hourBlock = LimitRule(30, blockMinutes = 60)
+
+    private fun blocked(used: Long, cooldown: Cooldown?, now: Long) =
+        LimitPolicy.isBlocked(app, hourBlock, used, Bonus(), today, cooldown, now)
+
+    @Test
+    fun timedBlockEndsAndGivesAFreshAllowance() {
+        val cooldown = LimitPolicy.startCooldown(hourBlock, null, minutes(30), 0, today)!!
+        assertEquals(minutes(60), cooldown.until)
+        assertTrue(blocked(minutes(30), cooldown, minutes(59)))
+        assertFalse(blocked(minutes(30), cooldown, minutes(60)))
+        assertFalse(blocked(minutes(59), cooldown, minutes(90)))
+        assertTrue(blocked(minutes(60), cooldown, minutes(90)))
+    }
+
+    @Test
+    fun runningBlockIsNotRestartedAndSurvivesMidnight() {
+        val cooldown = LimitPolicy.startCooldown(hourBlock, null, minutes(30), 0, today)!!
+        assertEquals(cooldown, LimitPolicy.startCooldown(hourBlock, cooldown, minutes(30), 5, today))
+        assertTrue(LimitPolicy.isBlocked(app, hourBlock, 0, Bonus(), today + 1, cooldown, minutes(10)))
+    }
+
+    @Test
+    fun rebootBonusDuringATimedBlockLeavesTheNextAllowanceWhole() {
+        val cooldown = LimitPolicy.startCooldown(hourBlock, null, minutes(30), 0, today)!!
+        val extended = LimitPolicy.extend(cooldown, minutes(30), today)
+        assertFalse(blocked(minutes(39), extended, minutes(5)))
+        assertTrue(blocked(minutes(40), extended, minutes(5)))
+        assertFalse(blocked(minutes(69), extended, minutes(61)))
+        assertTrue(blocked(minutes(70), extended, minutes(61)))
+    }
+
+    @Test
+    fun shorterBlockWaitsUntilTomorrowAndLongerAppliesNow() {
+        val shorter = LimitPolicy.change(hourBlock, 30, 0, today, requestedBlockMinutes = 30)
+        assertEquals(60, LimitPolicy.effective(shorter, today)?.blockMinutes)
+        assertEquals(30, LimitPolicy.effective(shorter, today + 1)?.blockMinutes)
+
+        val longer = LimitPolicy.change(hourBlock, 30, 0, today, requestedBlockMinutes = 120)
+        assertEquals(120, LimitPolicy.effective(longer, today)?.blockMinutes)
+    }
+
+    @Test
+    fun settingsStayFrozenDuringATimedBlock() {
+        val cooldown = LimitPolicy.startCooldown(hourBlock, null, minutes(30), 0, today)!!
+        assertEquals(
+            hourBlock,
+            LimitPolicy.change(hourBlock, OFF, minutes(30), today, 0, cooldown, minutes(5))
+        )
+    }
 }

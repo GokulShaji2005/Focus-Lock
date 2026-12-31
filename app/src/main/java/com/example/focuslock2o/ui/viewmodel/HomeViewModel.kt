@@ -23,7 +23,10 @@ data class AppRow(
     val app: AppInfo,
     /** The limit in force today, or null if there is none. */
     val rule: LimitRule?,
+    /** Usage counting against the current allowance. */
     val usedMillis: Long,
+    /** When the running timed block ends, or null. */
+    val blockedUntil: Long?,
     val locked: Boolean,
     val blocked: Boolean
 )
@@ -45,12 +48,19 @@ class HomeViewModel(
                 val name = app.packageName
                 val rule = LimitPolicy.effective(limits.rules[name], usage.day)
                 val used = usage.usedMillis[name] ?: 0
+                val cooldown = limits.cooldowns[name]
+                val now = System.currentTimeMillis()
                 AppRow(
                     app = app,
                     rule = rule,
-                    usedMillis = used,
-                    locked = LimitPolicy.isLocked(rule, used, usage.day),
-                    blocked = LimitPolicy.isBlocked(name, rule, used, limits.bonus, usage.day)
+                    usedMillis = LimitPolicy.spentMillis(used, cooldown, usage.day),
+                    blockedUntil = cooldown?.until?.takeIf {
+                        LimitPolicy.isCoolingDown(rule, cooldown, now, usage.day)
+                    },
+                    locked = LimitPolicy.isLocked(rule, used, usage.day, cooldown, now),
+                    blocked = LimitPolicy.isBlocked(
+                        name, rule, used, limits.bonus, usage.day, cooldown, now
+                    )
                 )
             }.sortedBy { it.rule == null }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -65,11 +75,15 @@ class HomeViewModel(
 
     suspend fun hasLimits(): Boolean = preferenceManager.state.first().rules.isNotEmpty()
 
-    fun setLimit(packageName: String, minutes: Int, onSaved: () -> Unit) {
+    fun setLimit(packageName: String, minutes: Int, blockMinutes: Int, onSaved: () -> Unit) {
         viewModelScope.launch {
             val snapshot = readUsage()
+            val cooldown = preferenceManager.state.first().cooldowns[packageName]
             preferenceManager.updateRule(packageName) { rule ->
-                LimitPolicy.change(rule, minutes, snapshot.usedMillis[packageName] ?: 0, snapshot.day)
+                LimitPolicy.change(
+                    rule, minutes, snapshot.usedMillis[packageName] ?: 0, snapshot.day,
+                    blockMinutes, cooldown, System.currentTimeMillis()
+                )
             }
             usage.value = snapshot
             onSaved()

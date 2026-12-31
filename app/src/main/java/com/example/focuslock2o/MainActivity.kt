@@ -66,8 +66,8 @@ class MainActivity : ComponentActivity() {
                             notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     },
-                    onSetLimit = { packageName, minutes ->
-                        viewModel.setLimit(packageName, minutes) { MonitorService.start(this) }
+                    onSetLimit = { packageName, minutes, blockMinutes ->
+                        viewModel.setLimit(packageName, minutes, blockMinutes) { MonitorService.start(this) }
                     }
                 )
             }
