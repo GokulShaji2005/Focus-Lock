@@ -1,57 +1,67 @@
 package com.example.focuslock2o.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = IndigoSoft,
+    onPrimary = IndigoDeep,
+    primaryContainer = Color(0xFF332A78),
+    onPrimaryContainer = Color(0xFFE6E2FF),
+    secondaryContainer = Color(0xFF332A78),
+    onSecondaryContainer = Color(0xFFE6E2FF),
+    background = Color(0xFF0F0D1C),
+    onBackground = Color(0xFFEAE8F4),
+    surface = Color(0xFF0F0D1C),
+    onSurface = Color(0xFFEAE8F4),
+    onSurfaceVariant = Color(0xFFABA7C0),
+    surfaceVariant = Color(0xFF2A2742),
+    surfaceContainerLow = Color(0xFF1A1730),
+    surfaceContainer = Color(0xFF1A1730),
+    surfaceContainerHigh = Color(0xFF232040),
+    surfaceContainerHighest = Color(0xFF2A2742),
+    outline = Color(0xFF6E6A88),
+    outlineVariant = Color(0xFF34314D),
+    error = Color(0xFFFF9C9C),
+    errorContainer = Color(0xFF4A1F2C),
+    onErrorContainer = Color(0xFFFFD9DC)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+    primary = Indigo,
     onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    primaryContainer = Color(0xFFE6E2FF),
+    onPrimaryContainer = IndigoDeep,
+    secondaryContainer = Color(0xFFE6E2FF),
+    onSecondaryContainer = IndigoDeep,
+    background = Color(0xFFF6F5FC),
+    onBackground = Color(0xFF1A1830),
+    surface = Color(0xFFF6F5FC),
+    onSurface = Color(0xFF1A1830),
+    onSurfaceVariant = Color(0xFF615D7A),
+    surfaceVariant = Color(0xFFE9E7F5),
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFEDEBF7),
+    outline = Color(0xFF8A86A3),
+    outlineVariant = Color(0xFFDDDAEC),
+    error = Color(0xFFC0303C),
+    errorContainer = Color(0xFFFFE3E5),
+    onErrorContainer = Color(0xFF5C0D16)
 )
 
 @Composable
 fun FocusLock2OTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
         typography = Typography,
         content = content
     )

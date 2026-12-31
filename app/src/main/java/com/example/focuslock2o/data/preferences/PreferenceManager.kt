@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.focuslock2o.domain.Bonus
+import com.example.focuslock2o.domain.Cooldown
+import com.example.focuslock2o.domain.LimitPolicy
 import com.example.focuslock2o.domain.LimitRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -16,7 +18,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 data class LimitState(
     val rules: Map<String, LimitRule> = emptyMap(),
-    val bonus: Bonus = Bonus()
+    val bonus: Bonus = Bonus(),
+    val cooldowns: Map<String, Cooldown> = emptyMap()
 )
 
 class PreferenceManager(private val context: Context) {
@@ -24,6 +27,8 @@ class PreferenceManager(private val context: Context) {
     private val rulesKey = stringSetPreferencesKey("limit_rules")
     private val bonusDayKey = longPreferencesKey("bonus_day")
     private val bonusPackagesKey = stringSetPreferencesKey("bonus_packages")
+
+    private val cooldownsKey = stringSetPreferencesKey("cooldowns")
 
     val state: Flow<LimitState> = context.dataStore.data.map(::read)
 
@@ -44,19 +49,42 @@ class PreferenceManager(private val context: Context) {
         }
     }
 
+    /** Applies [change] to the saved blocks and returns the state afterwards. */
+    suspend fun updateCooldowns(change: (LimitState) -> Map<String, Cooldown>): LimitState {
+        val saved = context.dataStore.edit { preferences ->
+            preferences[cooldownsKey] = change(read(preferences)).map { (name, cooldown) ->
+                "$name|${cooldown.until}|${cooldown.day}|${cooldown.baselineMillis}"
+            }.toSet()
+        }
+        return read(saved)
+    }
+
     private fun read(preferences: Preferences) = LimitState(
         rules = preferences[rulesKey].orEmpty().associate(::decode),
         bonus = Bonus(
             day = preferences[bonusDayKey] ?: -1,
             packages = preferences[bonusPackagesKey].orEmpty()
-        )
+        ),
+        cooldowns = preferences[cooldownsKey].orEmpty().associate { value ->
+            val (name, until, day, baseline) = value.split('|')
+            name to Cooldown(until.toLong(), day.toLong(), baseline.toLong())
+        }
     )
 
-    private fun encode(packageName: String, rule: LimitRule): String =
-        "$packageName|${rule.limitMinutes}|${rule.pendingMinutes ?: ""}|${rule.pendingFromDay}"
+    private fun encode(packageName: String, rule: LimitRule): String = listOf(
+        packageName, rule.limitMinutes, rule.pendingMinutes ?: "", rule.pendingFromDay,
+        rule.blockMinutes, rule.pendingBlockMinutes
+    ).joinToString("|")
 
     private fun decode(value: String): Pair<String, LimitRule> {
-        val (packageName, limit, pending, fromDay) = value.split('|')
-        return packageName to LimitRule(limit.toInt(), pending.toIntOrNull(), fromDay.toLong())
+        val fields = value.split('|')
+        // Rules saved by the first version have no block fields.
+        return fields[0] to LimitRule(
+            limitMinutes = fields[1].toInt(),
+            pendingMinutes = fields[2].toIntOrNull(),
+            pendingFromDay = fields[3].toLong(),
+            blockMinutes = fields.getOrNull(4)?.toInt() ?: LimitPolicy.UNTIL_MIDNIGHT,
+            pendingBlockMinutes = fields.getOrNull(5)?.toInt() ?: LimitPolicy.UNTIL_MIDNIGHT
+        )
     }
 }

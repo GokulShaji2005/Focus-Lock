@@ -17,8 +17,7 @@ class AppRepository(private val context: Context) {
             .map {
                 AppInfo(
                     appName = it.loadLabel(packageManager).toString(),
-                    packageName = it.activityInfo.packageName,
-                    icon = it.loadIcon(packageManager)
+                    packageName = it.activityInfo.packageName
                 )
             }
             .sortedBy { it.appName.lowercase() }

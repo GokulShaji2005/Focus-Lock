@@ -13,8 +13,10 @@ import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.example.focuslock2o.R
 import com.example.focuslock2o.data.preferences.LimitState
 import com.example.focuslock2o.data.preferences.PreferenceManager
+import com.example.focuslock2o.data.preferences.dueCooldowns
 import com.example.focuslock2o.data.usage.UsageRepository
 import com.example.focuslock2o.domain.LimitPolicy
 import com.example.focuslock2o.ui.activities.BlockedActivity
@@ -38,14 +40,15 @@ class MonitorService : Service() {
         super.onCreate()
         showNotification()
 
+        val preferences = PreferenceManager(applicationContext)
         scope.launch {
-            PreferenceManager(applicationContext).state.collect { limits = it }
+            preferences.state.collect { limits = it }
         }
         scope.launch {
             val usage = UsageRepository(applicationContext)
             val power = getSystemService(PowerManager::class.java)
             while (isActive) {
-                if (power.isInteractive && limits.rules.isNotEmpty()) check(usage)
+                if (power.isInteractive && limits.rules.isNotEmpty()) check(usage, preferences)
                 delay(CHECK_INTERVAL_MILLIS)
             }
         }
@@ -60,12 +63,18 @@ class MonitorService : Service() {
         super.onDestroy()
     }
 
-    private fun check(usage: UsageRepository) {
-        val current = limits
+    private suspend fun check(usage: UsageRepository, preferences: PreferenceManager) {
+        var current = limits
         val snapshot = usage.snapshot()
+        val time = System.currentTimeMillis()
+        // Every limited app is checked, so a block starts when the time runs out, not at next open.
+        if (current.dueCooldowns(snapshot, time) != current.cooldowns) {
+            current = preferences.updateCooldowns { it.dueCooldowns(snapshot, time) }
+        }
         val blocked = snapshot.foreground.firstOrNull { name ->
             LimitPolicy.isBlocked(
-                name, current.rules[name], snapshot.usedMillis[name] ?: 0, current.bonus, snapshot.day
+                name, current.rules[name], snapshot.usedMillis[name] ?: 0, current.bonus,
+                snapshot.day, current.cooldowns[name], time
             )
         } ?: return
 
@@ -74,7 +83,10 @@ class MonitorService : Service() {
         if (now - lastBlockedAt < RELAUNCH_DELAY_MILLIS) return
         lastBlockedAt = now
 
-        startActivity(BlockedActivity.intent(this, blocked))
+        val until = current.cooldowns[blocked]?.takeIf {
+            LimitPolicy.isCoolingDown(current.rules[blocked], it, time, snapshot.day)
+        }?.until ?: 0
+        startActivity(BlockedActivity.intent(this, blocked, until))
     }
 
     private fun showNotification() {
@@ -84,7 +96,7 @@ class MonitorService : Service() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Focus Lock is on")
             .setContentText("Watching your daily app limits.")
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_lock)
             .setOngoing(true)
             .build()
 
