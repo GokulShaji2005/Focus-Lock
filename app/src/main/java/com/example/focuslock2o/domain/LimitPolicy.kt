@@ -68,15 +68,29 @@ object LimitPolicy {
         cooldown: Cooldown? = null,
         now: Long = 0
     ): Boolean {
-        val current = effective(rule, today) ?: return false
+        val left = millisLeft(packageName, rule, usedMillis, bonus, today, cooldown, now)
+        return left != null && left <= 0
+    }
+
+    /** How much more the app can be used before it is blocked, or null if it has no limit. */
+    fun millisLeft(
+        packageName: String,
+        rule: LimitRule?,
+        usedMillis: Long,
+        bonus: Bonus,
+        today: Long,
+        cooldown: Cooldown? = null,
+        now: Long = 0
+    ): Long? {
+        val current = effective(rule, today) ?: return null
         if (isCoolingDown(current, cooldown, now, today)) {
-            return usedMillis >= baseline(cooldown, today)
+            return baseline(cooldown, today) - usedMillis
         }
         // A timed block gets its bonus through the baseline, not as a longer allowance.
         val extra = if (current.blockMinutes == UNTIL_MIDNIGHT &&
             bonus.day == today && packageName in bonus.packages
         ) BONUS_MINUTES else 0
-        return spentMillis(usedMillis, cooldown, today) >= minutes(current.limitMinutes + extra)
+        return minutes(current.limitMinutes + extra) - spentMillis(usedMillis, cooldown, today)
     }
 
     /** Starts the timed block if the allowance has just run out, otherwise returns [cooldown]. */

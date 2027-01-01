@@ -15,7 +15,13 @@ No accessibility service, no battery-optimisation exemption and no internet perm
 
 ## How it works
 
-A foreground service checks once a second, while the screen is on, which app is in front. It adds up today's time from Android's usage statistics and opens the block screen when an allowance runs out.
+A foreground service checks, while the phone is unlocked, which app is in front. It adds up today's time from Android's usage statistics and opens the block screen when an allowance runs out.
+
+To save battery it does not check at a fixed rate:
+
+- **Time left on every limit:** it waits for the smallest time left, at least 10 seconds and at most 15 minutes.
+- **An app is blocked:** every 3 seconds, so reopening it doesn't work.
+- **Phone locked or no limits set:** no checks.
 
 | Permission | Why it is needed |
 |---|---|
