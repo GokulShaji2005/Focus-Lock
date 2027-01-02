@@ -24,23 +24,19 @@ class LimitPolicyTest {
     }
 
     @Test
-    fun higherLimitWaitsUntilTomorrow() {
-        val changed = LimitPolicy.change(thirty, 60, 0, today)
-        assertEquals(30, LimitPolicy.effective(changed, today)?.limitMinutes)
-        assertEquals(60, LimitPolicy.effective(changed, today + 1)?.limitMinutes)
+    fun higherLimitAppliesAtOnceBeforeTheTimeIsUp() {
+        assertEquals(LimitRule(60), LimitPolicy.change(thirty, 60, minutes(29), today))
     }
 
     @Test
-    fun turningOffWaitsUntilTomorrow() {
-        val changed = LimitPolicy.change(thirty, OFF, minutes(29), today)
-        assertTrue(LimitPolicy.isBlocked(app, changed, minutes(30), Bonus(), today))
-        assertNull(LimitPolicy.effective(changed, today + 1))
+    fun turningOffAppliesAtOnceBeforeTheTimeIsUp() {
+        assertNull(LimitPolicy.change(thirty, OFF, minutes(29), today))
     }
 
     @Test
-    fun askingForTheCurrentLimitCancelsAPendingChange() {
-        val pending = LimitPolicy.change(thirty, OFF, 0, today)
-        assertEquals(thirty, LimitPolicy.change(pending, 30, 0, today))
+    fun newChangeReplacesOneSavedAsPending() {
+        val pending = LimitRule(30, pendingMinutes = OFF, pendingFromDay = today + 1)
+        assertEquals(LimitRule(45), LimitPolicy.change(pending, 45, 0, today))
     }
 
     @Test
@@ -109,10 +105,9 @@ class LimitPolicyTest {
     }
 
     @Test
-    fun shorterBlockWaitsUntilTomorrowAndLongerAppliesNow() {
+    fun blockLengthChangesApplyAtOnce() {
         val shorter = LimitPolicy.change(hourBlock, 30, 0, today, requestedBlockMinutes = 30)
-        assertEquals(60, LimitPolicy.effective(shorter, today)?.blockMinutes)
-        assertEquals(30, LimitPolicy.effective(shorter, today + 1)?.blockMinutes)
+        assertEquals(30, LimitPolicy.effective(shorter, today)?.blockMinutes)
 
         val longer = LimitPolicy.change(hourBlock, 30, 0, today, requestedBlockMinutes = 120)
         assertEquals(120, LimitPolicy.effective(longer, today)?.blockMinutes)

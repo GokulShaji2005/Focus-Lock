@@ -56,8 +56,13 @@ fun HomeScreen(
     onGrantUsageAccess: () -> Unit,
     onGrantOverlay: () -> Unit,
     onAllowNotifications: () -> Unit,
-    onSetLimit: (packageName: String, minutes: Int, blockMinutes: Int) -> Unit
+    onSetLimit: (packageName: String, minutes: Int, blockMinutes: Int) -> Unit,
+    showSetupCard: Boolean,
+    setupSteps: List<String>,
+    onOpenSetupSettings: () -> Unit,
+    onSetupDone: () -> Unit
 ) {
+    var showHelp by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<String?>(null) }
     var turningOff by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -93,6 +98,12 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "header") { Header(rows.orEmpty()) }
+
+            if (ready && showSetupCard) {
+                item(key = "setup") {
+                    SetupCard(setupSteps, onOpenSetupSettings, onSetupDone)
+                }
+            }
 
             when {
                 !hasUsageAccess -> item(key = "usage") {
@@ -132,6 +143,9 @@ fun HomeScreen(
                     }
                 }
             } else {
+                item(key = "help") {
+                    TextButton(onClick = { showHelp = true }) { Text("Blocking not working?") }
+                }
                 item(key = "search") {
                     OutlinedTextField(
                         value = query,
@@ -159,6 +173,18 @@ fun HomeScreen(
         }
     }
 
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("Blocking not working?") },
+            text = { SetupSteps(setupSteps) },
+            confirmButton = {
+                TextButton(onClick = onOpenSetupSettings) { Text("Open settings") }
+            },
+            dismissButton = { TextButton(onClick = { showHelp = false }) { Text("Close") } }
+        )
+    }
+
     rows?.firstOrNull { it.app.packageName == editing && !it.locked }?.let { row ->
         LimitSheet(
             row = row,
@@ -174,12 +200,12 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { turningOff = null },
             title = { Text("Turn off ${row.app.appName} limit?") },
-            text = { Text("It stays on for the rest of today and turns off after midnight.") },
+            text = { Text("The app will no longer be limited.") },
             confirmButton = {
                 TextButton(onClick = {
                     onSetLimit(row.app.packageName, LimitPolicy.OFF, LimitPolicy.UNTIL_MIDNIGHT)
                     turningOff = null
-                }) { Text("Turn off tomorrow") }
+                }) { Text("Turn off") }
             },
             dismissButton = { TextButton(onClick = { turningOff = null }) { Text("Keep it") } }
         )
@@ -269,6 +295,49 @@ private fun PermissionCard(step: String, title: String, description: String, onC
                 Text("Allow")
             }
         }
+    }
+}
+
+@Composable
+private fun SetupCard(steps: List<String>, onOpenSettings: () -> Unit, onDone: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                "One more step for your phone",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            SetupSteps(steps)
+            Row(modifier = Modifier.padding(top = 12.dp)) {
+                Button(onClick = onOpenSettings) { Text("Open settings") }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = onDone) { Text("I've done it") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupSteps(steps: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "Without these, blocked apps may still open. In Focus Lock's settings:",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        steps.forEachIndexed { index, step ->
+            Text("${index + 1}. $step", style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(
+            "Names differ between phones. Then test with a 1 minute limit.",
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 
@@ -432,7 +501,7 @@ private fun LimitSheet(
                 text = when {
                     minutes != null && usedMinutes >= minutes ->
                         "You have already used this much, so the app will be blocked now."
-                    row.rule != null -> "A looser setting starts tomorrow."
+                    row.rule != null -> "Changes apply now, until the time is used up."
                     else -> "Once the time is used up, you can't change this until the block ends."
                 },
                 style = MaterialTheme.typography.bodySmall,

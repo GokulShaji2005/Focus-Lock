@@ -18,6 +18,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.focuslock2o.data.preferences.PreferenceManager
 import com.example.focuslock2o.data.repository.AppRepository
 import com.example.focuslock2o.data.usage.UsageRepository
+import com.example.focuslock2o.permissions.BackgroundSetup
 import com.example.focuslock2o.permissions.Permissions
 import com.example.focuslock2o.service.MonitorService
 import com.example.focuslock2o.ui.screens.HomeScreen
@@ -43,6 +44,9 @@ class MainActivity : ComponentActivity() {
     private var canDrawOverlays by mutableStateOf(false)
     private var hasNotifications by mutableStateOf(true)
 
+    private val setupPreferences by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
+    private var setupDone by mutableStateOf(false)
+
     private val notificationRequest =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             hasNotifications = granted
@@ -51,6 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        setupDone = setupPreferences.getBoolean("background_done", false)
         setContent {
             FocusLock2OTheme {
                 val rows by viewModel.rows.collectAsState()
@@ -68,6 +73,15 @@ class MainActivity : ComponentActivity() {
                     },
                     onSetLimit = { packageName, minutes, blockMinutes ->
                         viewModel.setLimit(packageName, minutes, blockMinutes) { MonitorService.start(this) }
+                    },
+                    showSetupCard = !setupDone && BackgroundSetup.isNeeded(Build.MANUFACTURER),
+                    setupSteps = BackgroundSetup.steps(Build.MANUFACTURER),
+                    onOpenSetupSettings = {
+                        BackgroundSetup.openSettings(this, Build.MANUFACTURER)
+                    },
+                    onSetupDone = {
+                        setupDone = true
+                        setupPreferences.edit().putBoolean("background_done", true).apply()
                     }
                 )
             }

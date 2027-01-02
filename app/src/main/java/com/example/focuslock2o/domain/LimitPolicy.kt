@@ -3,7 +3,7 @@ package com.example.focuslock2o.domain
 /**
  * A limit for one app: [limitMinutes] of use, then a block of [blockMinutes]
  * ([LimitPolicy.UNTIL_MIDNIGHT] blocks for the rest of the day).
- * A looser setting waits in the pending fields until [pendingFromDay].
+ * The pending fields hold changes saved by earlier versions, which wait until [pendingFromDay].
  */
 data class LimitRule(
     val limitMinutes: Int,
@@ -118,7 +118,7 @@ object LimitPolicy {
 
     /**
      * The rule after the user asks for [requestedMinutes] ([OFF] to remove the limit).
-     * Stricter changes apply now, looser ones tomorrow, and nothing changes while locked.
+     * Every change applies now, but nothing changes while locked.
      */
     fun change(
         rule: LimitRule?,
@@ -129,21 +129,12 @@ object LimitPolicy {
         cooldown: Cooldown? = null,
         now: Long = 0
     ): LimitRule? {
-        val requested = LimitRule(requestedMinutes, blockMinutes = requestedBlockMinutes)
         val current = effective(rule, today)
-            ?: return if (requestedMinutes > OFF) requested else null
-        if (isLocked(current, usedMillis, today, cooldown, now)) return current
-
-        val stricter = requestedMinutes != OFF &&
-            requestedMinutes <= current.limitMinutes &&
-            strictness(requestedBlockMinutes) >= strictness(current.blockMinutes)
-        return if (stricter) {
-            requested
+        if (current != null && isLocked(current, usedMillis, today, cooldown, now)) return current
+        return if (requestedMinutes > OFF) {
+            LimitRule(requestedMinutes, blockMinutes = requestedBlockMinutes)
         } else {
-            LimitRule(
-                current.limitMinutes, requestedMinutes, today + 1,
-                current.blockMinutes, requestedBlockMinutes
-            )
+            null
         }
     }
 
@@ -155,7 +146,4 @@ object LimitPolicy {
 
     private fun baseline(cooldown: Cooldown?, today: Long): Long =
         if (cooldown?.day == today) cooldown.baselineMillis else 0
-
-    private fun strictness(blockMinutes: Int): Int =
-        if (blockMinutes == UNTIL_MIDNIGHT) Int.MAX_VALUE else blockMinutes
 }

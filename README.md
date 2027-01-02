@@ -9,7 +9,7 @@ No accessibility service, no battery-optimisation exemption and no internet perm
 - **Per-app time limits**, for example 30 minutes of Instagram.
 - **Choose how long the block lasts:** until midnight, or a set time such as 1 or 2 hours, after which you get a fresh allowance.
 - **No easy way out:** while an app is blocked, its switch and settings are frozen.
-- **Stricter changes apply now, looser ones tomorrow.** Lowering a limit is immediate; raising or removing it waits.
+- **Edit any time before the limit is reached.** Changes apply immediately; once the time is used up, they wait for the block to end.
 - **One emergency exit a day:** the first reboot while something is blocked gives 10 extra minutes.
 - Light and dark themes, app search and a progress bar for each limited app.
 
@@ -40,7 +40,7 @@ In **Settings → Apps → Manage apps → Focus Lock**:
 1. **Other permissions → Display pop-up windows while running in the background.** Without it, the block screen never appears.
 2. Turn on **Autostart**, so it restarts after a reboot.
 
-Other manufacturers may have similar background restrictions.
+Other manufacturers may have similar background restrictions. The app shows a setup card on the brands known to need one, and has a **Blocking not working?** link on the home screen.
 
 ## Build and run
 

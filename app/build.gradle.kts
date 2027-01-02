@@ -15,8 +15,10 @@ android {
         applicationId = "com.example.focuslock2o"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        // GitHub Actions passes its run number, so each release installs over the one before.
+        val buildNumber = providers.gradleProperty("buildNumber").orNull?.toInt()
+        versionCode = buildNumber ?: 1
+        versionName = if (buildNumber == null) "1.0" else "1.0.$buildNumber"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
