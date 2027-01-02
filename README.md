@@ -1,4 +1,6 @@
-# Focus Lock
+# Focus Lock (Standard version)
+
+This is the `daily-limits` branch. A version that uses an Accessibility Service is on the [`accessibility`](../../tree/accessibility) branch.
 
 An Android app that limits how long you can use the apps that eat your time. You set the limit in advance; once it is used up, the app is blocked and the setting can't be changed until the block ends.
 
@@ -12,6 +14,10 @@ No accessibility service, no battery-optimisation exemption and no internet perm
 - **Edit any time before the limit is reached.** Changes apply immediately; once the time is used up, they wait for the block to end.
 - **One emergency exit a day:** the first reboot while something is blocked gives 10 extra minutes.
 - Light and dark themes, app search and a progress bar for each limited app.
+
+## Install
+
+Download the newest release marked **(Standard)** from [Releases](../../releases).
 
 ## How it works
 
