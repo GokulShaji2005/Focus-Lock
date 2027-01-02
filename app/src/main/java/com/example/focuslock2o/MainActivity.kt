@@ -1,13 +1,10 @@
 package com.example.focuslock2o
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
@@ -20,7 +17,6 @@ import com.example.focuslock2o.data.repository.AppRepository
 import com.example.focuslock2o.data.usage.UsageRepository
 import com.example.focuslock2o.permissions.BackgroundSetup
 import com.example.focuslock2o.permissions.Permissions
-import com.example.focuslock2o.service.MonitorService
 import com.example.focuslock2o.ui.screens.HomeScreen
 import com.example.focuslock2o.ui.theme.FocusLock2OTheme
 import com.example.focuslock2o.ui.viewmodel.HomeViewModel
@@ -42,15 +38,10 @@ class MainActivity : ComponentActivity() {
 
     private var hasUsageAccess by mutableStateOf(false)
     private var canDrawOverlays by mutableStateOf(false)
-    private var hasNotifications by mutableStateOf(true)
+    private var hasAccessibility by mutableStateOf(false)
 
     private val setupPreferences by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private var setupDone by mutableStateOf(false)
-
-    private val notificationRequest =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            hasNotifications = granted
-        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,16 +54,12 @@ class MainActivity : ComponentActivity() {
                     rows = rows,
                     hasUsageAccess = hasUsageAccess,
                     canDrawOverlays = canDrawOverlays,
-                    hasNotifications = hasNotifications,
+                    hasAccessibility = hasAccessibility,
                     onGrantUsageAccess = { startActivity(Permissions.usageAccessSettings()) },
                     onGrantOverlay = { startActivity(Permissions.overlaySettings(this)) },
-                    onAllowNotifications = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
+                    onGrantAccessibility = { startActivity(Permissions.accessibilitySettings()) },
                     onSetLimit = { packageName, minutes, blockMinutes ->
-                        viewModel.setLimit(packageName, minutes, blockMinutes) { MonitorService.start(this) }
+                        viewModel.setLimit(packageName, minutes, blockMinutes)
                     },
                     showSetupCard = !setupDone && BackgroundSetup.isNeeded(Build.MANUFACTURER),
                     setupSteps = BackgroundSetup.steps(Build.MANUFACTURER),
@@ -90,7 +77,6 @@ class MainActivity : ComponentActivity() {
         // Keep the "used today" figures current while the screen is visible.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                if (viewModel.hasLimits()) MonitorService.start(this@MainActivity)
                 while (true) {
                     viewModel.refreshUsage()
                     delay(5000)
@@ -103,7 +89,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         hasUsageAccess = Permissions.hasUsageAccess(this)
         canDrawOverlays = Permissions.canDrawOverlays(this)
-        hasNotifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        hasAccessibility = Permissions.hasAccessibility(this)
     }
 }

@@ -2,14 +2,15 @@ name: Build and release APK
 
 on:
   push:
-    branches: [daily-limits]
+    branches: [accessibility]
+    paths-ignore: ['**.md']
 
 permissions:
   contents: write
 
 # One release at a time, so the clean-up never races another run.
 concurrency:
-  group: release
+  group: release-accessibility
 
 jobs:
   release:
@@ -42,13 +43,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apk="FocusLock-1.0.${{ github.run_number }}.apk"
+          apk="FocusLock-Accessibility-1.0.${{ github.run_number }}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
-          gh release create "build-${{ github.run_number }}" "$apk" \
+          gh release create "a11y-${{ github.run_number }}" "$apk" \
             --target "${{ github.sha }}" \
-            --title "Focus Lock 1.0.${{ github.run_number }}" \
+            --title "Focus Lock 1.0.${{ github.run_number }} (Accessibility)" \
             --notes "Debug build of ${{ github.sha }}. Requires Android 10 or newer." \
-            --latest
+            --latest=false
 
       # Keep the current and the previous build. Releases made by hand are left alone.
       - name: Delete older builds
@@ -56,7 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release list --limit 100 --json tagName --jq '.[].tagName' |
-            { grep '^build-' || true; } |
+            { grep '^a11y-' || true; } |
             sort -t- -k2 -rn |
             tail -n +3 |
             xargs -r -I{} gh release delete {} --yes --cleanup-tag

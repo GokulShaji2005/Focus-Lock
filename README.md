@@ -1,8 +1,10 @@
-# Focus Lock
+# Focus Lock (Accessibility version)
+
+This is the `accessibility` branch. The standard version, which needs no Accessibility Service, is on the [`daily-limits`](../../tree/daily-limits) branch.
 
 An Android app that limits how long you can use the apps that eat your time. You set the limit in advance; once it is used up, the app is blocked and the setting can't be changed until the block ends.
 
-No accessibility service, no battery-optimisation exemption and no internet permission.
+Uses an Accessibility Service to learn when you switch apps. It does not read the screen, and has no internet permission.
 
 ## Features
 
@@ -15,23 +17,24 @@ No accessibility service, no battery-optimisation exemption and no internet perm
 
 ## How it works
 
-A foreground service checks, while the phone is unlocked, which app is in front. It adds up today's time from Android's usage statistics and opens the block screen when an allowance runs out.
-
-To save battery it does not check at a fixed rate:
-
-- **Time left on every limit:** it waits for the smallest time left, at least 10 seconds and at most 15 minutes.
-- **An app is blocked:** every 3 seconds, so reopening it doesn't work.
-- **Phone locked or no limits set:** no checks.
+Android tells the Accessibility Service when the window on screen changes. Focus Lock then checks the open app once and, if it has a limit, waits for its time left. There is no repeated checking while nothing changes. The time used comes from Android's usage statistics.
 
 | Permission | Why it is needed |
 |---|---|
 | Usage access | Count how long each app is on screen |
 | Display over other apps | Show the block screen |
-| Foreground service | Keep watching the limits |
-| Run at startup | Resume after a reboot |
-| Notifications (optional) | Show that Focus Lock is running |
+| Accessibility | Learn when you switch apps |
+| Run at startup | Give the reboot bonus |
 
 All data stays on the phone.
+
+### Install
+
+1. Download the newest release marked **(Accessibility)** from [Releases](../../releases).
+2. Open the app and allow the three permissions it asks for.
+3. If the Accessibility switch is greyed out, open the app's info page, then the menu, and choose **Allow restricted settings**.
+
+It installs beside the standard version as **Focus Lock A11y**. Set limits in only one of the two at a time.
 
 ### Extra steps on Xiaomi, Redmi and POCO phones
 
@@ -60,7 +63,7 @@ cd <repository-folder>
 
 On Windows PowerShell or Command Prompt, use `.\gradlew` instead of `./gradlew`.
 
-Then open Focus Lock, grant the two permissions it asks for and switch on a limit. To try it quickly, set a 1-minute limit on an app you don't need.
+Then open Focus Lock, grant the permissions it asks for and switch on a limit. To try it quickly, set a 1-minute limit on an app you don't need.
 
 ## Project layout
 
@@ -68,7 +71,7 @@ Then open Focus Lock, grant the two permissions it asks for and switch on a limi
 app/src/main/java/com/example/focuslock2o/
 ├── domain/        Limit rules and usage counting (plain Kotlin, unit tested)
 ├── data/          Saved settings, usage statistics, installed apps
-├── service/       Monitoring service and boot receiver
+├── service/       Accessibility service and boot receiver
 ├── permissions/   Permission checks
 └── ui/            Compose screens, block screen, theme
 ```

@@ -13,6 +13,8 @@ android {
 
     defaultConfig {
         applicationId = "com.example.focuslock2o"
+        // Lets this version be installed beside the standard one.
+        applicationIdSuffix = ".a11y"
         minSdk = 29
         targetSdk = 36
         // GitHub Actions passes its run number, so each release installs over the one before.

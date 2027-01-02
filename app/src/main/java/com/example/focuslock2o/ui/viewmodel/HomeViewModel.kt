@@ -73,9 +73,7 @@ class HomeViewModel(
         usage.value = readUsage()
     }
 
-    suspend fun hasLimits(): Boolean = preferenceManager.state.first().rules.isNotEmpty()
-
-    fun setLimit(packageName: String, minutes: Int, blockMinutes: Int, onSaved: () -> Unit) {
+    fun setLimit(packageName: String, minutes: Int, blockMinutes: Int) {
         viewModelScope.launch {
             val snapshot = readUsage()
             val cooldown = preferenceManager.state.first().cooldowns[packageName]
@@ -86,7 +84,6 @@ class HomeViewModel(
                 )
             }
             usage.value = snapshot
-            onSaved()
         }
     }
 

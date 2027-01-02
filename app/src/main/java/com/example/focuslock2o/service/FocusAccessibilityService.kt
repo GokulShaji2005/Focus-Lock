@@ -1,22 +1,13 @@
 package com.example.focuslock2o.service
 
-import android.app.KeyguardManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.Service
+import android.accessibilityservice.AccessibilityService
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ServiceInfo
-import android.os.Build
-import android.os.IBinder
-import android.os.PowerManager
 import android.os.SystemClock
-import androidx.core.app.NotificationCompat
+import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
-import com.example.focuslock2o.R
 import com.example.focuslock2o.data.preferences.LimitState
 import com.example.focuslock2o.data.preferences.PreferenceManager
 import com.example.focuslock2o.data.preferences.dueCooldowns
@@ -29,22 +20,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Blocks the app on screen once it has used up its time for today. It checks only while the phone
- * is unlocked, and waits as long as [CheckSchedule] says is safe between checks.
+ * Blocks an app once it has used up its time for today. Android reports when the window on screen
+ * changes, so nothing is polled: between changes it only waits for the open app's time to run out.
+ * The events are used as a signal only; screen content is never read.
  */
-class MonitorService : Service() {
+class FocusAccessibilityService : AccessibilityService() {
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     @Volatile
     private var limits = LimitState()
     private var lastBlockedAt = 0L
 
-    /** Cuts the current wait short when something that affects it has changed. */
+    /** Asks for a new check. */
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -55,11 +48,9 @@ class MonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        showNotification()
 
         val screenEvents = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(
@@ -75,31 +66,29 @@ class MonitorService : Service() {
         }
         scope.launch {
             val usage = UsageRepository(applicationContext)
-            val power = getSystemService(PowerManager::class.java)
-            val keyguard = getSystemService(KeyguardManager::class.java)
             while (isActive) {
-                when {
-                    // Nothing to watch until the screen comes on or a limit is set.
-                    !power.isInteractive || limits.rules.isEmpty() -> wake.receive()
-                    // Look again shortly, in case the unlock broadcast is missed.
-                    keyguard.isKeyguardLocked -> waitFor(CheckSchedule.BLOCKED_MILLIS)
-                    else -> waitFor(check(usage, preferences))
+                var next: Long? = null
+                if (limits.rules.isNotEmpty()) {
+                    check(usage, preferences)
+                    // Usage records can trail the event, so look once more shortly after.
+                    if (withTimeoutOrNull(SETTLE_MILLIS) { wake.receive() } != null) {
+                        delay(EVENT_DELAY_MILLIS)
+                        continue
+                    }
+                    next = check(usage, preferences)
                 }
+                if (next == null) wake.receive()
+                else withTimeoutOrNull(next) { wake.receive() }
+                delay(EVENT_DELAY_MILLIS)
             }
         }
     }
 
-    private suspend fun waitFor(millis: Long) {
-        withTimeoutOrNull(millis) { wake.receive() }
-    }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Sent when the app is opened, which is also when a permission may have just been granted.
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         wake.trySend(Unit)
-        return START_STICKY
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         unregisterReceiver(screenReceiver)
@@ -107,8 +96,11 @@ class MonitorService : Service() {
         super.onDestroy()
     }
 
-    /** Blocks the app on screen if needed and returns how long to wait before the next check. */
-    private suspend fun check(usage: UsageRepository, preferences: PreferenceManager): Long {
+    /**
+     * Blocks the app on screen if needed. Returns how long until it has to be looked at again,
+     * or null if only a change on screen can matter.
+     */
+    private suspend fun check(usage: UsageRepository, preferences: PreferenceManager): Long? {
         var current = limits
         val snapshot = usage.snapshot()
         val time = System.currentTimeMillis()
@@ -117,7 +109,8 @@ class MonitorService : Service() {
             current = preferences.updateCooldowns { it.dueCooldowns(snapshot, time) }
         }
         val next = CheckSchedule.delayMillis(
-            current.rules, snapshot.usedMillis, current.bonus, current.cooldowns, snapshot.day, time
+            snapshot.foreground, current.rules, snapshot.usedMillis, current.bonus,
+            current.cooldowns, snapshot.day, time
         )
         val blocked = snapshot.foreground.firstOrNull { name ->
             LimitPolicy.isBlocked(
@@ -138,31 +131,9 @@ class MonitorService : Service() {
         return next
     }
 
-    private fun showNotification() {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Daily limits", NotificationManager.IMPORTANCE_LOW)
-        )
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Focus Lock is on")
-            .setContentText("Watching your daily app limits.")
-            .setSmallIcon(R.drawable.ic_lock)
-            .setOngoing(true)
-            .build()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-    }
-
-    companion object {
-        private const val CHANNEL_ID = "FocusLockChannel"
-        private const val NOTIFICATION_ID = 1
-        private const val RELAUNCH_DELAY_MILLIS = 2000L
-
-        fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
-        }
+    private companion object {
+        const val EVENT_DELAY_MILLIS = 300L
+        const val SETTLE_MILLIS = 1500L
+        const val RELAUNCH_DELAY_MILLIS = 2000L
     }
 }

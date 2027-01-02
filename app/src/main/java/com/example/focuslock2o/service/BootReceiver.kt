@@ -14,16 +14,13 @@ import kotlinx.coroutines.launch
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val rebooted = intent.action == Intent.ACTION_BOOT_COMPLETED
-        if (!rebooted && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
 
         val appContext = context.applicationContext
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                // The bonus is saved before the service starts, so it is not blocked first.
-                if (rebooted) giveBonus(appContext)
-                MonitorService.start(appContext)
+                giveBonus(appContext)
             } finally {
                 result.finish()
             }

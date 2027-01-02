@@ -1,11 +1,13 @@
 package com.example.focuslock2o.permissions
 
 import android.app.AppOpsManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Process
 import android.provider.Settings
+import com.example.focuslock2o.service.FocusAccessibilityService
 
 object Permissions {
 
@@ -18,6 +20,15 @@ object Permissions {
     }
 
     fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)
+
+    fun hasAccessibility(context: Context): Boolean {
+        val own = ComponentName(context, FocusAccessibilityService::class.java)
+        return Settings.Secure.getString(
+            context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty().split(':').any { ComponentName.unflattenFromString(it) == own }
+    }
+
+    fun accessibilitySettings() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
 
     fun usageAccessSettings() = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
 

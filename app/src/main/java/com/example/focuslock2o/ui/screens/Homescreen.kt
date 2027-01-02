@@ -52,10 +52,10 @@ fun HomeScreen(
     rows: List<AppRow>?,
     hasUsageAccess: Boolean,
     canDrawOverlays: Boolean,
-    hasNotifications: Boolean,
+    hasAccessibility: Boolean,
     onGrantUsageAccess: () -> Unit,
     onGrantOverlay: () -> Unit,
-    onAllowNotifications: () -> Unit,
+    onGrantAccessibility: () -> Unit,
     onSetLimit: (packageName: String, minutes: Int, blockMinutes: Int) -> Unit,
     showSetupCard: Boolean,
     setupSteps: List<String>,
@@ -66,7 +66,7 @@ fun HomeScreen(
     var editing by remember { mutableStateOf<String?>(null) }
     var turningOff by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    val ready = hasUsageAccess && canDrawOverlays
+    val ready = hasUsageAccess && canDrawOverlays && hasAccessibility
 
     val matches = rows.orEmpty().filter { it.app.appName.contains(query.trim(), ignoreCase = true) }
     val (limited, others) = matches.partition { it.rule != null }
@@ -108,7 +108,7 @@ fun HomeScreen(
             when {
                 !hasUsageAccess -> item(key = "usage") {
                     PermissionCard(
-                        step = "Step 1 of 2",
+                        step = "Step 1 of 3",
                         title = "Allow usage access",
                         description = "This lets Focus Lock count how long each app is on " +
                             "screen. It stays on your phone.",
@@ -118,7 +118,7 @@ fun HomeScreen(
 
                 !canDrawOverlays -> item(key = "overlay") {
                     PermissionCard(
-                        step = "Step 2 of 2",
+                        step = "Step 2 of 3",
                         title = "Display over other apps",
                         description = "This lets Focus Lock show the block screen when your " +
                             "time is up.",
@@ -126,12 +126,14 @@ fun HomeScreen(
                     )
                 }
 
-                !hasNotifications -> item(key = "notification") {
+                !hasAccessibility -> item(key = "accessibility") {
                     PermissionCard(
-                        step = "Optional",
-                        title = "Show a notification",
-                        description = "It tells you when Focus Lock is watching your limits.",
-                        onClick = onAllowNotifications
+                        step = "Step 3 of 3",
+                        title = "Turn on Accessibility",
+                        description = "Android then tells Focus Lock when you switch apps. It " +
+                            "doesn't read your screen. If the switch is greyed out, open Focus " +
+                            "Lock's app info and choose Allow restricted settings.",
+                        onClick = onGrantAccessibility
                     )
                 }
             }

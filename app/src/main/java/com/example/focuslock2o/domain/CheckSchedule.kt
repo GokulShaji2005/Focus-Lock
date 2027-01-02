@@ -1,30 +1,28 @@
 package com.example.focuslock2o.domain
 
-/** Decides how long the monitor can wait before it has to look at the usage again. */
+/** Decides how long the open app can be left before its limit has to be looked at again. */
 object CheckSchedule {
     const val BLOCKED_MILLIS = 3_000L
-    const val MIN_MILLIS = 10_000L
+    const val MIN_MILLIS = 1_000L
     const val MAX_MILLIS = 15 * 60_000L
 
     /**
-     * An app can't use up its time faster than the clock runs, so it is safe to wait for the
-     * smallest time left. While any app is blocked, checks stay frequent so reopening it fails.
+     * The smallest time left among the apps in [foreground], or null if none of them has a limit.
+     * A blocked app that is still on screen is retried shortly, in case the block screen failed.
      */
     fun delayMillis(
+        foreground: Set<String>,
         rules: Map<String, LimitRule>,
         usedMillis: Map<String, Long>,
         bonus: Bonus,
         cooldowns: Map<String, Cooldown>,
         today: Long,
         now: Long
-    ): Long = rules.minOfOrNull { (name, rule) ->
-        val left = LimitPolicy.millisLeft(
-            name, rule, usedMillis[name] ?: 0, bonus, today, cooldowns[name], now
+    ): Long? = foreground.mapNotNull { name ->
+        LimitPolicy.millisLeft(
+            name, rules[name], usedMillis[name] ?: 0, bonus, today, cooldowns[name], now
         )
-        when {
-            left == null -> MAX_MILLIS
-            left <= 0 -> BLOCKED_MILLIS
-            else -> left.coerceIn(MIN_MILLIS, MAX_MILLIS)
-        }
-    } ?: MAX_MILLIS
+    }.minOfOrNull { left ->
+        if (left <= 0) BLOCKED_MILLIS else left.coerceIn(MIN_MILLIS, MAX_MILLIS)
+    }
 }
